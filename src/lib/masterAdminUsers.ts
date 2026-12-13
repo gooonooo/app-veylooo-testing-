@@ -1,7 +1,6 @@
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
-import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import { getFirebaseAdminApp } from './firebaseAdmin.ts';
 import {
   BillingTierId,
   WorkspaceLicenseStatus,
@@ -118,8 +117,7 @@ function normalizeLicenseStatus(raw: unknown): WorkspaceLicenseStatus {
 }
 
 function getAdminApp() {
-  const projectId = firebaseConfig.projectId;
-  return getApps().length ? getApp() : initializeApp({ projectId });
+  return getFirebaseAdminApp();
 }
 
 function mapMasterDirectoryError(err: unknown): never {

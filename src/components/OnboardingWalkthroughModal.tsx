@@ -81,7 +81,7 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     icon: Sparkles,
     ctaLabel: 'Open AI Copilot',
     howToAdd: [
-      'Configure your own GEMINI_API_KEY or CUSTOM_AI_API_KEY in server Secrets (BYOK).',
+      'Paste your own Gemini or Custom AI API key in AI Copilot or Settings (held in browser RAM only).',
       'Open AI Copilot from the Top Bar and pick Chat, Call Note, Voice, or Photo.',
       'Review the extracted Contact, Company, Deal, and Task before saving in 1 click.',
     ],
@@ -291,7 +291,7 @@ export const OnboardingWalkthroughModal: React.FC<OnboardingWalkthroughModalProp
                     <span>Extracts Contact + Company + Deal + Task</span>
                   </div>
                   <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
-                    Customer BYOK: Requires GEMINI_API_KEY or CUSTOM_AI_API_KEY in server secrets.
+                    Customer BYOK: Enter your own Gemini or Custom AI key in browser RAM (never stored on disk).
                   </p>
                 </div>
               )}

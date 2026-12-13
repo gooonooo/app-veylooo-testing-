@@ -14,7 +14,8 @@ import {
   X,
 } from 'lucide-react';
 import { CrmActions } from '../hooks/useCrmData';
-import { getAuthRequestHeaders } from '../lib/authHeaders';
+import { getAiAuthRequestHeaders } from '../lib/authHeaders';
+import { useByokApiKey } from '../lib/byokKeyMemory';
 import {
   AiChatModelConfig,
   AiModelCapability,
@@ -33,6 +34,7 @@ import {
 } from '../lib/aiModels';
 import { Company, PipelineDefinition, PriorityLevel } from '../types/crm';
 import { offsetDaysISO, todayISO } from '../utils/formatters';
+import { ByokSessionKeyPanel } from './ByokSessionKeyPanel';
 import { SelectedRecord } from './RecordDetailDrawer';
 
 interface AiCopilotModalProps {
@@ -131,6 +133,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
   onClose,
   onCreated,
 }) => {
+  const { hasKey: hasByokKey } = useByokApiKey();
   const [captureMode, setCaptureMode] = useState<CaptureMode>('chat');
 
   // Custom AI Chat & Model Registry State
@@ -351,12 +354,12 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
 
   const modelMissingKey = serverCapabilities
     ? activeModel.provider === 'gemini'
-      ? !serverCapabilities.geminiConfigured
-      : !serverCapabilities.customApiConfigured
-    : false;
+      ? !hasByokKey && !serverCapabilities.geminiConfigured
+      : !hasByokKey && !serverCapabilities.customApiConfigured
+    : !hasByokKey && aiLocked;
   const effectiveAiLocked = isDemoMode
     ? false
-    : Boolean(aiLocked || serverCapabilities?.byokRequired || modelMissingKey);
+    : Boolean((!hasByokKey && (aiLocked || serverCapabilities?.byokRequired)) || modelMissingKey);
 
   const handleSendChat = async (overridePrompt?: string) => {
     const promptText = (overridePrompt ?? chatInput).trim();
@@ -385,7 +388,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
     setChatLoading(true);
 
     try {
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/chat', {
         method: 'POST',
         headers,
@@ -593,7 +596,7 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
         mediaMimeType = imageFile.type || 'image/jpeg';
       }
 
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/extract-crm', {
         method: 'POST',
         headers,
@@ -1007,8 +1010,8 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
 
                         <p className="text-[11px] text-slate-500">
                           {newModelProvider === 'custom-api'
-                            ? 'Uses CUSTOM_AI_API_KEY configured in Settings -> Secrets. API keys remain strictly on the server.'
-                            : 'Uses GEMINI_API_KEY configured in Settings -> Secrets.'}
+                            ? 'Uses your browser-RAM BYOK key (or optional server CUSTOM_AI_API_KEY).'
+                            : 'Uses your Gemini BYOK API key entered in this session (stored in browser RAM only).'}
                         </p>
 
                         {modelFormError && (
@@ -1030,16 +1033,6 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
                     )}
                   </div>
 
-                  {activeModel.provider === 'custom-api' &&
-                    serverCapabilities &&
-                    !serverCapabilities.customApiConfigured && (
-                      <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-                        Custom AI model selected. Add{' '}
-                        <span className="font-mono font-semibold">CUSTOM_AI_API_KEY</span> in{' '}
-                        <strong>Settings &rarr; Secrets</strong> before sending messages.
-                      </div>
-                    )}
-
                   {isDemoMode ? (
                     <div
                       data-testid="ai-copilot-demo-notice"
@@ -1058,22 +1051,13 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
                     </div>
                   ) : (
                     effectiveAiLocked && (
-                      <div
-                        data-testid="ai-copilot-byok-lock"
-                        className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-start gap-2"
-                      >
-                        <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>
-                          <strong>AI Actions Locked (BYOK Required):</strong> The shared platform
-                          key is removed. Add your own{' '}
-                          <span className="font-mono font-semibold">
-                            {activeModel.provider === 'custom-api'
-                              ? 'CUSTOM_AI_API_KEY'
-                              : 'GEMINI_API_KEY'}
-                          </span>{' '}
-                          in server environment Secrets to run AI Copilot. No API keys are entered
-                          in this browser UI.
-                        </span>
+                      <div data-testid="ai-copilot-byok-lock">
+                        <ByokSessionKeyPanel
+                          compact
+                          providerLabel={
+                            activeModel.provider === 'custom-api' ? 'Custom AI' : 'Gemini'
+                          }
+                        />
                       </div>
                     )
                   )}
@@ -1368,15 +1352,12 @@ export const AiCopilotModal: React.FC<AiCopilotModalProps> = ({
                     </div>
                   ) : (
                     effectiveAiLocked && (
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-start gap-2">
-                        <Lock className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        <span>
-                          <strong>AI Extraction Locked (BYOK Required):</strong> Add your own{' '}
-                          <span className="font-mono font-semibold">GEMINI_API_KEY</span> or{' '}
-                          <span className="font-mono font-semibold">CUSTOM_AI_API_KEY</span> in server
-                          environment Secrets to extract CRM records.
-                        </span>
-                      </div>
+                      <ByokSessionKeyPanel
+                        compact
+                        providerLabel={
+                          activeModel.provider === 'custom-api' ? 'Custom AI' : 'Gemini'
+                        }
+                      />
                     )
                   )}
 

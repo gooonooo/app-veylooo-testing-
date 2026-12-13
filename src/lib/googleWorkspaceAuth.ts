@@ -5,7 +5,7 @@ import {
   reauthenticateWithPopup,
   signInWithPopup,
 } from 'firebase/auth';
-import { auth, createGoogleWorkspaceProvider } from './firebase';
+import { auth, createGoogleWorkspaceProvider, isFirebaseConfigured } from './firebase';
 
 interface InMemoryGoogleTokenState {
   accessToken: string;
@@ -36,7 +36,7 @@ export function subscribeGoogleWorkspaceAuth(listener: () => void): () => void {
 }
 
 export function bindGoogleAuthToFirebaseUser(): void {
-  if (authListenerBound) return;
+  if (authListenerBound || !isFirebaseConfigured || !auth) return;
   authListenerBound = true;
   onAuthStateChanged(auth, (user: User | null) => {
     if (!user) {
@@ -48,7 +48,7 @@ export function bindGoogleAuthToFirebaseUser(): void {
 export function setInMemoryGoogleToken(
   accessToken: string,
   expiresInSec = 3500,
-  connectedEmail: string | null = auth.currentUser?.email ?? null
+  connectedEmail: string | null = auth?.currentUser?.email ?? null
 ): void {
   const clean = accessToken.trim();
   if (!clean) {
@@ -111,6 +111,9 @@ export async function connectGoogleWorkspace(): Promise<{
   accessToken: string;
   email: string | null;
 }> {
+  if (!isFirebaseConfigured || !auth) {
+    throw new Error('Firebase client environment variables (VITE_FIREBASE_*) are not configured.');
+  }
   bindGoogleAuthToFirebaseUser();
   const provider = createGoogleWorkspaceProvider();
   const currentUser = auth.currentUser;

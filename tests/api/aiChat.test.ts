@@ -316,4 +316,64 @@ describe('AI Chat Models, Speech-to-Text & Universal Custom Model Proxy API', ()
       .expect(403);
     expect(extractRes.body.code).toBe('BYOK_REQUIRED');
   });
+
+  it('accepts per-request X-BYOK-API-Key header and ignores process.env.GEMINI_API_KEY completely', async () => {
+    const prevGeminiEnv = process.env.GEMINI_API_KEY;
+    const prevSharedFlag = process.env.ALLOW_SHARED_PLATFORM_AI;
+    process.env.GEMINI_API_KEY = 'server-gemini-should-be-ignored';
+    process.env.ALLOW_SHARED_PLATFORM_AI = 'true';
+
+    try {
+      const seenKeys: string[] = [];
+      const generateContent = vi.fn().mockResolvedValue({
+        text: 'Reply using session RAM BYOK key.',
+        usageMetadata: { totalTokenCount: 19 },
+      });
+
+      const app = await createApp({
+        enableVite: false,
+        aiChat: {
+          geminiClientFactory: (apiKey: string) => {
+            seenKeys.push(apiKey);
+            return { models: { generateContent } } as unknown as GoogleGenAI;
+          },
+        },
+      });
+
+      const modelsRes = await request(app).get('/api/ai/models').expect(200);
+      expect(modelsRes.body.geminiConfigured).toBe(false);
+      expect(modelsRes.body.sharedPlatformKeyRemoved).toBe(true);
+
+      // Without X-BYOK-API-Key header, server env GEMINI_API_KEY must NOT be used
+      const blockedRes = await request(app)
+        .post('/api/ai/chat')
+        .send({
+          provider: 'gemini',
+          modelId: 'gemini-4-hydrogen',
+          messages: [{ role: 'user', content: 'Hello' }],
+        })
+        .expect(403);
+      expect(blockedRes.body.code).toBe('BYOK_REQUIRED');
+
+      // With X-BYOK-API-Key header, request succeeds using strictly the caller's key
+      const byokRes = await request(app)
+        .post('/api/ai/chat')
+        .set('X-BYOK-API-Key', 'user-ram-byok-key-123')
+        .send({
+          provider: 'gemini',
+          modelId: 'gemini-4-hydrogen',
+          messages: [{ role: 'user', content: 'Prioritize deals' }],
+        })
+        .expect(200);
+
+      expect(byokRes.body.reply).toBe('Reply using session RAM BYOK key.');
+      expect(seenKeys).toEqual(['user-ram-byok-key-123']);
+    } finally {
+      if (prevGeminiEnv === undefined) delete process.env.GEMINI_API_KEY;
+      else process.env.GEMINI_API_KEY = prevGeminiEnv;
+      if (prevSharedFlag === undefined) delete process.env.ALLOW_SHARED_PLATFORM_AI;
+      else process.env.ALLOW_SHARED_PLATFORM_AI = prevSharedFlag;
+    }
+  });
 });
+

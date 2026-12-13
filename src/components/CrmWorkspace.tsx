@@ -28,6 +28,7 @@ import { useBackgroundJobs } from '../hooks/useBackgroundJobs';
 import { useCrmData } from '../hooks/useCrmData';
 import { usePerformanceMonitor } from '../hooks/usePerformanceMonitor';
 import { canOperateMasterConsole } from '../lib/adminConfig';
+import { useByokApiKey } from '../lib/byokKeyMemory';
 import { canManageTeam } from '../lib/rbac';
 import { DRIVE_FOLDER_NAME, DRIVE_WORKSPACE_FILE_NAME } from '../lib/storageProviders';
 import { downloadWorkspaceBackup } from '../utils/backup';
@@ -440,6 +441,8 @@ export function CrmWorkspace() {
     }
   }, [isPassLocked, activeSection, settingsTab]);
 
+  const { hasKey: hasByokKey } = useByokApiKey();
+
   useEffect(() => {
     let active = true;
     fetch('/api/ai/models')
@@ -456,6 +459,8 @@ export function CrmWorkspace() {
       active = false;
     };
   }, []);
+
+  const effectiveWorkspaceAiLocked = !hasByokKey && aiLocked;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1053,7 +1058,7 @@ export function CrmWorkspace() {
                           onSelectRecord={setSelectedRecord}
                           onQuickCreate={(type) => setActiveModal({ kind: type })}
                           onOpenAiCopilot={() => setAiCopilotOpen(true)}
-                          aiLocked={aiLocked}
+                          aiLocked={effectiveWorkspaceAiLocked}
                           isDemoMode={demoEntryActive}
                           onRequireAuth={requireAuthForDemo}
                           billingSummary={billingSummary}
@@ -1148,7 +1153,7 @@ export function CrmWorkspace() {
                         onClearDefaultDeal={() => setQuoteDealIdToCreate(null)}
                         defaultCountryCode={defaultCountryCode}
                         activeEmailProvider={activeEmailProvider}
-                        aiLocked={aiLocked}
+                        aiLocked={effectiveWorkspaceAiLocked}
                         isDemoMode={demoEntryActive}
                         onRequireAuth={requireAuthForDemo}
                       />
@@ -1283,7 +1288,7 @@ export function CrmWorkspace() {
             activeEmailProvider={activeEmailProvider}
             activeStorageProvider={activeStorageProvider}
             fileLinks={workspace?.fileLinks || []}
-            aiLocked={aiLocked}
+            aiLocked={effectiveWorkspaceAiLocked}
             isDemoMode={demoEntryActive}
             onRequireAuth={requireAuthForDemo}
           />
@@ -1295,7 +1300,7 @@ export function CrmWorkspace() {
             companies={companies}
             actions={actions}
             crmContextSummary={`Workspace: ${workspace?.name || 'Kestrel CRM'} (${currency}). Contacts: ${contacts.length}, Companies: ${companies.length}, Open Deals: ${deals.filter((d) => d.status === 'Open').length} totaling ${deals.filter((d) => d.status === 'Open').reduce((sum, d) => sum + d.value, 0)} ${currency}, Open Tasks: ${activities.filter((a) => a.status === 'Open').length}.`}
-            aiLocked={aiLocked}
+            aiLocked={effectiveWorkspaceAiLocked}
             isDemoMode={demoEntryActive}
             onRequireAuth={requireAuthForDemo}
             onClose={() => setAiCopilotOpen(false)}

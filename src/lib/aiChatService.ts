@@ -259,7 +259,7 @@ function mapGeminiError(err: unknown): AiChatServiceError {
   ) {
     return new AiChatServiceError(
       statusFromErr === 403 ? 403 : 400,
-      'Gemini API key was rejected. Please check GEMINI_API_KEY in Settings -> Secrets.'
+      'Gemini API key was rejected. Please verify your BYOK API key.'
     );
   }
   if (statusFromErr === 404 || /NOT_FOUND/i.test(message)) {
@@ -271,7 +271,7 @@ function mapGeminiError(err: unknown): AiChatServiceError {
   if (statusFromErr === 429 || /RESOURCE_EXHAUSTED/i.test(message)) {
     return new AiChatServiceError(
       429,
-      'Gemini API quota reached. Retry shortly or upgrade your key in Settings -> Secrets.'
+      'Gemini API quota reached. Retry shortly or switch to another BYOK API key.'
     );
   }
   return new AiChatServiceError(502, `Gemini request failed: ${message.slice(0, 240)}`);
@@ -307,15 +307,12 @@ function getValidatedModelId(rawModelId: unknown, fallbackModelId: string): stri
 }
 
 function requireGeminiClient(options: AiChatServiceOptions): GoogleGenAI {
-  const allowSharedPlatformAi = process.env.ALLOW_SHARED_PLATFORM_AI === 'true';
-  const injectedKey = (options.geminiApiKey ?? '').trim();
-  const sharedKey = allowSharedPlatformAi ? (process.env.GEMINI_API_KEY ?? '').trim() : '';
-  const geminiKey = injectedKey || sharedKey;
+  const geminiKey = (options.geminiApiKey ?? '').trim();
 
   if (!geminiKey || geminiKey === 'MY_GEMINI_API_KEY') {
     throw new AiChatServiceError(
       403,
-      'AI features require your own Bring-Your-Own-Key (BYOK) configuration. Shared platform AI access is disabled.',
+      'AI features require your own Bring-Your-Own-Key (BYOK) API key in browser RAM. Server Gemini keys are disabled.',
       'BYOK_REQUIRED'
     );
   }

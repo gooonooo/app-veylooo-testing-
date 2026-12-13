@@ -1,5 +1,5 @@
 import express from 'express';
-import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import { getFirebaseServerConfig } from './firebaseServerConfig.ts';
 import { sanitizeAuditMetadata } from './sanitization.ts';
 
 export interface VerifiedCaller {
@@ -1185,10 +1185,11 @@ export function toFirestoreDocumentFields(payload: Record<string, unknown>): Rec
 }
 
 export async function verifyFirebaseIdTokenViaIdentityToolkit(idToken: string): Promise<VerifiedCaller | null> {
-  if (!idToken || !firebaseConfig.apiKey) return null;
+  const { apiKey } = getFirebaseServerConfig();
+  if (!idToken || !apiKey) return null;
   try {
     const resp = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1298,11 +1299,9 @@ function extractStatusFromFirestoreDoc(data: unknown): string | undefined {
 
 export function createFirestoreApiRouter(options: FirestoreRouterOptions = {}): express.Router {
   const router = express.Router();
-  const projectId = options.projectId || firebaseConfig.projectId;
-  const databaseId =
-    options.databaseId ||
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+  const firebaseConfig = getFirebaseServerConfig();
+  const projectId = options.projectId || firebaseConfig.projectId || 'kestrel-unconfigured-project';
+  const databaseId = options.databaseId || firebaseConfig.firestoreDatabaseId;
   const verifyToken = options.verifyToken || verifyFirebaseIdTokenViaIdentityToolkit;
   const transport = options.transport || defaultFirestoreTransport;
   const baseDocsUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents`;

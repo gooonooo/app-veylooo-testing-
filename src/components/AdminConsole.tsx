@@ -79,6 +79,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isFirebaseConfigured,
 } from '../lib/firebase';
 import {
   AuditLogEntry,
@@ -214,7 +215,9 @@ export const AdminConsole: React.FC = () => {
   const [currentPath, setCurrentPath] = useState<string>(() => getNormalizedPath());
   const isLoginRoute = currentPath === '/login';
 
-  const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
+  const [authUser, setAuthUser] = useState<User | null>(
+    isFirebaseConfigured && auth ? auth.currentUser : null
+  );
   const [operatorRole, setOperatorRole] = useState<PlatformOperatorRole | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -358,7 +361,7 @@ export const AdminConsole: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!inMasterContext) {
+    if (!inMasterContext || !isFirebaseConfigured || !auth) {
       setAuthReady(true);
       return;
     }

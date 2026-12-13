@@ -146,10 +146,15 @@ export function redactSecretsForLog(input: unknown): string {
 
   return raw
     .replace(/Bearer\s+[A-Za-z0-9._\-+/=]+/gi, 'Bearer [REDACTED]')
+    .replace(/-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]*?-----END[A-Z ]*PRIVATE KEY-----/g, '[REDACTED_PRIVATE_KEY]')
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_GOOGLE_KEY]')
     .replace(/ya29\.[0-9A-Za-z._-]+/g, '[REDACTED_OAUTH_TOKEN]')
     .replace(/sk-[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
-    .replace(/"(password|appPassword|pass|token|secret|apiKey|geminiApiKey|accessToken)"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"');
+    .replace(/dodo_[0-9A-Za-z_-]{12,}/g, '[REDACTED_DODO_KEY]')
+    .replace(/whsec_[0-9A-Za-z_+/=-]{12,}/g, '[REDACTED_WEBHOOK_SECRET]')
+    .replace(/GOCSPX-[0-9A-Za-z_-]{12,}/g, '[REDACTED_OAUTH_SECRET]')
+    .replace(/ghp_[0-9A-Za-z]{20,}/g, '[REDACTED_GITHUB_TOKEN]')
+    .replace(/"(password|appPassword|pass|token|secret|apiKey|geminiApiKey|accessToken|x-byok-api-key|byokApiKey)"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"');
 }
 
 /**

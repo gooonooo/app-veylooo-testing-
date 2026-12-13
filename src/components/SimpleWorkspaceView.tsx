@@ -15,8 +15,10 @@ import {
 } from 'lucide-react';
 import { CrmActions } from '../hooks/useCrmData';
 import { getActiveAiSelection } from '../lib/aiModels';
-import { getAuthRequestHeaders } from '../lib/authHeaders';
+import { getAiAuthRequestHeaders } from '../lib/authHeaders';
+import { useByokApiKey } from '../lib/byokKeyMemory';
 import { WorkspaceBillingSummary } from '../lib/billingPlans';
+import { ByokSessionKeyPanel } from './ByokSessionKeyPanel';
 import {
   Activity,
   Contact,
@@ -97,6 +99,8 @@ export const SimpleWorkspaceView: React.FC<SimpleWorkspaceViewProps> = ({
 }) => {
   const currency = workspace?.currency || 'USD';
   const pipelines = workspace?.pipelines || DEFAULT_PIPELINES;
+  const { hasKey: hasByokKey } = useByokApiKey();
+  const effectiveSimpleAiLocked = isDemoMode ? false : !hasByokKey && aiLocked;
 
   const [quickTaskTitle, setQuickTaskTitle] = useState('');
   const [addingTask, setAddingTask] = useState(false);
@@ -433,7 +437,7 @@ export const SimpleWorkspaceView: React.FC<SimpleWorkspaceViewProps> = ({
       setSelectedNewTaskIdx(samplePlan.newTasks.map((_, i) => i));
       return;
     }
-    if (aiLocked) return;
+    if (effectiveSimpleAiLocked) return;
     setDumpLoading(true);
     setDumpError(null);
     setDumpAppliedNotice(null);
@@ -441,7 +445,7 @@ export const SimpleWorkspaceView: React.FC<SimpleWorkspaceViewProps> = ({
       const availableStages = Array.from(
         new Set(pipelines.flatMap((p) => p.stages.map((s) => s.stage)))
       );
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/batch-wrapup', {
         method: 'POST',
         headers,
@@ -1177,18 +1181,9 @@ export const SimpleWorkspaceView: React.FC<SimpleWorkspaceViewProps> = ({
                       </button>
                     </div>
                   ) : (
-                    aiLocked && (
-                      <div
-                        data-testid="simple-ai-byok-lock"
-                        className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 flex items-center gap-2"
-                      >
-                        <Lock className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          AI Evening Brain Dump is locked (BYOK required). Set{' '}
-                          <strong className="font-mono">GEMINI_API_KEY</strong> or{' '}
-                          <strong className="font-mono">CUSTOM_AI_API_KEY</strong> in server Secrets
-                          to unlock.
-                        </span>
+                    effectiveSimpleAiLocked && (
+                      <div data-testid="simple-ai-byok-lock">
+                        <ByokSessionKeyPanel compact providerLabel="Gemini / Custom AI" />
                       </div>
                     )
                   )}
@@ -1196,13 +1191,13 @@ export const SimpleWorkspaceView: React.FC<SimpleWorkspaceViewProps> = ({
                   <div className="flex justify-end">
                     <button
                       type="button"
-                      disabled={(!isDemoMode && aiLocked) || dumpLoading || !dumpText.trim()}
+                      disabled={(!isDemoMode && effectiveSimpleAiLocked) || dumpLoading || !dumpText.trim()}
                       onClick={handleAnalyzeBrainDump}
                       className="h-9 px-4 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                     >
-                      {!isDemoMode && aiLocked ? <Lock className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {!isDemoMode && effectiveSimpleAiLocked ? <Lock className="w-3.5 h-3.5" /> : <Sparkles className="w-3.5 h-3.5" />}
                       <span>
-                        {!isDemoMode && aiLocked
+                        {!isDemoMode && effectiveSimpleAiLocked
                           ? 'AI Locked (BYOK Required)'
                           : dumpLoading
                             ? 'Parsing Updates...'

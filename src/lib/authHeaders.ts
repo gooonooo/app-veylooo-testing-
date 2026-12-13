@@ -1,3 +1,5 @@
+import { getByokApiKey } from './byokKeyMemory';
+
 type TokenResolver = () => Promise<string | null>;
 
 let activeWorkspaceIdRef: string | null = null;
@@ -31,6 +33,17 @@ export async function getAuthRequestHeaders(
     } catch {
       // Non-fatal if token cannot be refreshed
     }
+  }
+  return headers;
+}
+
+export async function getAiAuthRequestHeaders(
+  extraHeaders: Record<string, string> = {}
+): Promise<Record<string, string>> {
+  const headers = await getAuthRequestHeaders(extraHeaders);
+  const byokKey = getByokApiKey().trim();
+  if (byokKey) {
+    headers['X-BYOK-API-Key'] = byokKey;
   }
   return headers;
 }

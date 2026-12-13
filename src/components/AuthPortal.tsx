@@ -14,6 +14,7 @@ import {
 import heroImg from '../assets/images/crm_login_hero_1794328076182.jpg';
 import { CrmActions } from '../hooks/useCrmData';
 import type { AuthViewMode } from '../lib/authRouting';
+import { isFirebaseConfigured } from '../lib/firebase';
 
 export type { AuthViewMode };
 
@@ -435,6 +436,21 @@ export const AuthPortal: React.FC<AuthPortalProps> = ({
             </div>
           ) : (
             <div className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-3.5">
+              {!isFirebaseConfigured && (
+                <div
+                  data-testid="firebase-env-missing-banner"
+                  className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900 space-y-1"
+                >
+                  <p className="font-semibold">Firebase Environment Configuration Needed</p>
+                  <p className="text-[11px] leading-relaxed">
+                    Set <span className="font-mono">VITE_FIREBASE_API_KEY</span>,{' '}
+                    <span className="font-mono">VITE_FIREBASE_PROJECT_ID</span>, and{' '}
+                    <span className="font-mono">VITE_FIREBASE_APP_ID</span> in{' '}
+                    <span className="font-mono">.env</span> (or hosting secrets) to enable account
+                    sign-in, or explore the Interactive Live Demo below.
+                  </p>
+                </div>
+              )}
               {/* Mode Tabs */}
               <div
                 role="tablist"

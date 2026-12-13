@@ -25,7 +25,9 @@ import {
 } from 'lucide-react';
 import { CrmActions } from '../hooks/useCrmData';
 import { getActiveAiSelection } from '../lib/aiModels';
-import { getAuthRequestHeaders } from '../lib/authHeaders';
+import { getAiAuthRequestHeaders, getAuthRequestHeaders } from '../lib/authHeaders';
+import { useByokApiKey } from '../lib/byokKeyMemory';
+import { ByokSessionKeyPanel } from './ByokSessionKeyPanel';
 import {
   deleteCrmFileRemote,
   fetchCrmFileBlob,
@@ -123,6 +125,8 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
   isDemoMode = false,
   onRequireAuth,
 }) => {
+  const { hasKey: hasByokKey } = useByokApiKey();
+  const effectiveDrawerAiLocked = isDemoMode ? false : !hasByokKey && aiLocked;
   const [drawerTab, setDrawerTab] = useState<'overview' | 'files'>('overview');
   const [uploadingFile, setUploadingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -387,11 +391,11 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
       });
       return;
     }
-    if (aiLocked) return;
+    if (effectiveDrawerAiLocked) return;
     setCoachLoading(true);
     setCoachError(null);
     try {
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/deal-coach', {
         method: 'POST',
         headers,
@@ -432,12 +436,12 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
       });
       return;
     }
-    if (aiLocked) return;
+    if (effectiveDrawerAiLocked) return;
     setDraftLoading(true);
     setDraftError(null);
     setDraftSavedNotice(null);
     try {
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/draft-outreach', {
         method: 'POST',
         headers,
@@ -1493,17 +1497,17 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
               {deal && (
                 <button
                   type="button"
-                  disabled={coachLoading || (!isDemoMode && aiLocked)}
+                  disabled={coachLoading || (!isDemoMode && effectiveDrawerAiLocked)}
                   onClick={handleRunDealCoach}
                   className="px-3 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-200 hover:border-blue-400 disabled:opacity-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  {!isDemoMode && aiLocked ? (
+                  {!isDemoMode && effectiveDrawerAiLocked ? (
                     <Lock className="w-3.5 h-3.5 text-amber-600" />
                   ) : (
                     <Sparkles className="w-3.5 h-3.5 text-blue-600" />
                   )}
                   <span>
-                    {!isDemoMode && aiLocked
+                    {!isDemoMode && effectiveDrawerAiLocked
                       ? 'AI Locked (BYOK)'
                       : coachLoading
                         ? 'Analyzing Deal...'
@@ -1529,12 +1533,8 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
                 </button>
               </div>
             ) : (
-              aiLocked && (
-                <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-                  AI Deal Coach and AI Outreach Drafter are locked on shared hosting. Configure your own{' '}
-                  <span className="font-mono">GEMINI_API_KEY</span> or{' '}
-                  <span className="font-mono">CUSTOM_AI_API_KEY</span> on your server environment.
-                </div>
+              effectiveDrawerAiLocked && (
+                <ByokSessionKeyPanel compact providerLabel="Gemini / Custom AI" />
               )
             )}
 
@@ -1638,7 +1638,7 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
               <div className="flex gap-2">
                 <input
                   type="text"
-                  disabled={!isDemoMode && aiLocked}
+                  disabled={!isDemoMode && effectiveDrawerAiLocked}
                   value={draftGoal}
                   onChange={(e) => setDraftGoal(e.target.value)}
                   placeholder={`Optional goal (e.g. nudge on ${draftChannel} for contract signature)...`}
@@ -1646,11 +1646,11 @@ export const RecordDetailDrawer: React.FC<RecordDetailDrawerProps> = ({
                 />
                 <button
                   type="button"
-                  disabled={draftLoading || (!isDemoMode && aiLocked)}
+                  disabled={draftLoading || (!isDemoMode && effectiveDrawerAiLocked)}
                   onClick={handleDraftOutreach}
                   className="h-8 px-3 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  {!isDemoMode && aiLocked
+                  {!isDemoMode && effectiveDrawerAiLocked
                     ? 'BYOK Required'
                     : draftLoading
                       ? 'Drafting...'

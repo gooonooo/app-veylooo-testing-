@@ -19,8 +19,10 @@ import {
 } from 'lucide-react';
 import { CrmActions, computeQuoteTotal } from '../hooks/useCrmData';
 import { getActiveAiSelection } from '../lib/aiModels';
-import { getAuthRequestHeaders } from '../lib/authHeaders';
+import { getAiAuthRequestHeaders } from '../lib/authHeaders';
+import { useByokApiKey } from '../lib/byokKeyMemory';
 import { createEmailProvider } from '../lib/emailProviders';
+import { ByokSessionKeyPanel } from './ByokSessionKeyPanel';
 import { buildWhatsAppLaunchUrl } from '../lib/whatsapp';
 import {
   Company,
@@ -101,6 +103,8 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
   isDemoMode = false,
   onRequireAuth,
 }) => {
+  const { hasKey: hasByokKey } = useByokApiKey();
+  const effectiveQuoteAiLocked = isDemoMode ? false : !hasByokKey && aiLocked;
   const [filterTab, setFilterTab] = useState<FilterTab>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -313,13 +317,13 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
       setAiError(null);
       return;
     }
-    if (aiLocked) return;
+    if (effectiveQuoteAiLocked) return;
     setAiGenerating(true);
     setAiError(null);
     try {
       const matchedDeal = deals.find((d) => d.id === dealId);
       const matchedCompany = companies.find((c) => c.id === companyId);
-      const headers = await getAuthRequestHeaders({ 'Content-Type': 'application/json' });
+      const headers = await getAiAuthRequestHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/ai/generate-quote', {
         method: 'POST',
         headers,
@@ -858,7 +862,7 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
                       Sample AI Demo · Sign up for BYOK
                     </button>
                   ) : (
-                    aiLocked && (
+                    effectiveQuoteAiLocked && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
                         <Lock className="w-3 h-3" />
                         <span>BYOK Required</span>
@@ -866,12 +870,8 @@ export const QuotesView: React.FC<QuotesViewProps> = ({
                     )
                   )}
                 </div>
-                {!isDemoMode && aiLocked ? (
-                  <p className="text-xs text-slate-600">
-                    AI quote generation is locked on shared hosting. Configure your own{' '}
-                    <span className="font-mono">GEMINI_API_KEY</span> or{' '}
-                    <span className="font-mono">CUSTOM_AI_API_KEY</span> on your server environment to unlock.
-                  </p>
+                {!isDemoMode && effectiveQuoteAiLocked ? (
+                  <ByokSessionKeyPanel compact providerLabel="Gemini / Custom AI" />
                 ) : (
                   <>
                     <div className="flex flex-col sm:flex-row gap-2">

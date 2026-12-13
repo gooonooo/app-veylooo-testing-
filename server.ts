@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import { createServer as createViteServer } from 'vite';
-import { GoogleGenAI, Type } from '@google/genai';
+import { Type } from '@google/genai';
 import nodemailer from 'nodemailer';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -14,7 +14,7 @@ import dns from 'node:dns/promises';
 import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import firebaseConfig from './firebase-applet-config.json' with { type: 'json' };
+import { getFirebaseServerConfig } from './src/lib/firebaseServerConfig.ts';
 import {
   createRateLimiter,
   RateCheckResult,
@@ -591,20 +591,6 @@ function constantTimeSecretEquals(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
-function getAiClient(): GoogleGenAI | null {
-  if (process.env.ALLOW_SHARED_PLATFORM_AI !== 'true') {
-    return null;
-  }
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
-    return null;
-  }
-  return new GoogleGenAI({
-    apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-  });
-}
-
 export async function createApp(options: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
   app.disable('x-powered-by');
@@ -784,7 +770,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type,Authorization,X-Guest-Session,X-Workspace-Id,Idempotency-Key'
+        'Content-Type,Authorization,X-Guest-Session,X-Workspace-Id,Idempotency-Key,X-BYOK-API-Key'
       );
       if (req.method === 'OPTIONS') {
         res.status(204).end();
@@ -944,7 +930,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
   });
 
   app.get('/api/health', (_req, res) => {
-    const aiConfigured = Boolean(options.aiChat?.geminiApiKey?.trim() || getAiClient());
+    const aiConfigured = Boolean(
+      options.aiChat?.geminiApiKey?.trim() ||
+        (options.aiChat?.customApiKey ?? process.env.CUSTOM_AI_API_KEY ?? '').trim()
+    );
     res.json({
       ok: true,
       status: 'healthy',
@@ -959,7 +948,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     const redisConfigured = apiLimiter.hasRedisConfigured();
     const redisHealthy = redisConfigured ? await apiLimiter.isRedisHealthy() : null;
     const poolStats = redisPool.getStats();
-    const aiConfigured = Boolean(options.aiChat?.geminiApiKey?.trim() || getAiClient());
+    const aiConfigured = Boolean(
+      options.aiChat?.geminiApiKey?.trim() ||
+        (options.aiChat?.customApiKey ?? process.env.CUSTOM_AI_API_KEY ?? '').trim()
+    );
     res.json({
       ok: true,
       status: 'ready',
@@ -1008,10 +1000,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       if (!(err instanceof BillingHttpError) || err.status !== 503 || !idToken) {
         return { exists: false, isPlanActive: false, suspended: false, ownerId: '' };
       }
-      const projectId = firebaseConfig.projectId;
-      const databaseId =
-        (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-        'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+      const { projectId, firestoreDatabaseId: databaseId } = getFirebaseServerConfig();
+      if (!projectId) {
+        return { exists: false, isPlanActive: false, suspended: false, ownerId: '' };
+      }
       try {
         const resp = await fetch(
           `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/workspaces/${encodeURIComponent(workspaceId)}`,
@@ -1085,10 +1077,10 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     ) {
       return true;
     }
-    const projectId = firebaseConfig.projectId;
-    const databaseId =
-      (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-      'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+    const { projectId, firestoreDatabaseId: databaseId } = getFirebaseServerConfig();
+    if (!projectId) {
+      return false;
+    }
     try {
       const memberResp = await fetch(
         `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${encodeURIComponent(databaseId)}/documents/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(caller.uid)}`,
@@ -1322,6 +1314,22 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
     });
   });
 
+  const readRequestByokKey = (req: express.Request): string => {
+    const raw = req.headers['x-byok-api-key'];
+    return typeof raw === 'string' ? raw.trim().slice(0, 512) : '';
+  };
+
+  const buildRequestAiOptions = (req: express.Request) => {
+    const byokKey = readRequestByokKey(req);
+    return {
+      timeoutMs: AI_TIMEOUT_MS,
+      dnsLookup: options.dnsLookup,
+      ...options.aiChat,
+      geminiApiKey: byokKey || options.aiChat?.geminiApiKey,
+      customApiKey: byokKey || options.aiChat?.customApiKey,
+    };
+  };
+
   // 1. Zero-Typing Paste / Voice Speech-to-Text / Photo Snap-to-CRM Extractor
   app.post('/api/ai/extract-crm', async (req, res) => {
     const bodyCheck = extractCrmSchema.safeParse(req.body);
@@ -1423,7 +1431,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
             required: ['summary', 'contact', 'company', 'deal', 'task'],
           },
         },
-        { timeoutMs: AI_TIMEOUT_MS, dnsLookup: options.dnsLookup, ...options.aiChat }
+        buildRequestAiOptions(req)
       );
       res.json(parsed);
     } catch (err) {
@@ -1481,7 +1489,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
             required: ['subject', 'body', 'nextBestStep'],
           },
         },
-        { timeoutMs: AI_TIMEOUT_MS, dnsLookup: options.dnsLookup, ...options.aiChat }
+        buildRequestAiOptions(req)
       );
       res.json(parsed);
     } catch (err) {
@@ -1536,7 +1544,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
             required: ['riskLevel', 'summary', 'riskFactors', 'recommendedActions'],
           },
         },
-        { timeoutMs: AI_TIMEOUT_MS, dnsLookup: options.dnsLookup, ...options.aiChat }
+        buildRequestAiOptions(req)
       );
       res.json(parsed);
     } catch (err) {
@@ -1598,7 +1606,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
             required: ['title', 'notes', 'taxRate', 'items'],
           },
         },
-        { timeoutMs: AI_TIMEOUT_MS, dnsLookup: options.dnsLookup, ...options.aiChat }
+        buildRequestAiOptions(req)
       );
       res.json(parsed);
     } catch (err) {
@@ -1695,7 +1703,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
             required: ['summary', 'tasksToComplete', 'tasksToReschedule', 'dealsToUpdate', 'newTasks'],
           },
         },
-        { timeoutMs: AI_TIMEOUT_MS, dnsLookup: options.dnsLookup, ...options.aiChat }
+        buildRequestAiOptions(req)
       );
       res.json(parsed);
     } catch (err) {
@@ -1710,9 +1718,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
 
   // 6. AI Chat Model Capabilities & Multi-Turn Custom Model Chat Proxy
   app.get('/api/ai/models', (_req, res) => {
-    const geminiConfigured = Boolean(
-      options.aiChat?.geminiApiKey?.trim() || getAiClient()
-    );
+    const geminiConfigured = Boolean(options.aiChat?.geminiApiKey?.trim());
     const customApiConfigured = Boolean(
       (options.aiChat?.customApiKey ?? process.env.CUSTOM_AI_API_KEY ?? '').trim()
     );
@@ -1726,7 +1732,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
       customApiConfigured,
       customApiHasDefaultUrl,
       byokRequired,
-      sharedPlatformKeyRemoved: process.env.ALLOW_SHARED_PLATFORM_AI !== 'true',
+      sharedPlatformKeyRemoved: true,
       builtInModels: BUILT_IN_AI_MODELS,
       builtInSpeechModels: BUILT_IN_SPEECH_MODELS,
     });
@@ -1750,11 +1756,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           crmContext: bodyCheck.data.crmContext,
           messages: bodyCheck.data.messages,
         },
-        {
-          timeoutMs: AI_TIMEOUT_MS,
-          dnsLookup: options.dnsLookup,
-          ...options.aiChat,
-        }
+        buildRequestAiOptions(req)
       );
       res.json(result);
     } catch (err) {
@@ -3381,6 +3383,14 @@ export async function createApp(options: CreateAppOptions = {}): Promise<express
           appType: 'spa',
         })
       : null;
+
+  // Block direct HTTP access to local environment or Firebase applet config files
+  app.all(
+    ['/.env', '/.env.*', '/firebase-applet-config.json', '/firebase-applet-config.example.json'],
+    (_req, res) => {
+      res.status(404).type('text/plain').send('Not Found');
+    }
+  );
 
   // Legacy /admin, /admin.html, and /kestrel-ops-9x4m7q routes strictly return 404 across ALL hosts
   app.all(['/admin', '/admin.html', '/kestrel-ops-9x4m7q', '/kestrel-ops-9x4m7q/*'], (_req, res) => {

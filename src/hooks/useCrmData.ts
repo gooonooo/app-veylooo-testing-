@@ -40,6 +40,7 @@ import {
 } from '../lib/billingPlans';
 import { IndustryBlueprint } from '../lib/blueprints';
 import { setClientAuthContext } from '../lib/authHeaders';
+import { clearByokApiKey } from '../lib/byokKeyMemory';
 import { canOperateMasterConsole, isMasterAdminSession } from '../lib/adminConfig';
 import {
   OperationType,
@@ -47,6 +48,7 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  isFirebaseConfigured,
   microsoftProvider,
 } from '../lib/firebase';
 import {
@@ -1070,9 +1072,40 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   }, [isDemoMode]);
 
   useEffect(() => {
+    if (!isFirebaseConfigured || !auth) {
+      setAuthUser(null);
+      setAuthReady(true);
+      setTokenClaims(null);
+      setActiveWorkspaceId(null);
+      setReadyWorkspaceId(null);
+      setMembershipRole(null);
+      setPlatformOperatorRole(null);
+      const local = isDemoMode ? createDefaultDemoState() : createEmptyWorkspaceState();
+      setWorkspace(local.workspace);
+      setCompanies(local.companies);
+      setContacts(local.contacts);
+      setDeals(local.deals);
+      setActivities(local.activities);
+      setCampaigns(local.campaigns);
+      setQuotes(local.quotes);
+      setAutomations(local.automations);
+      setBookingLinks(local.bookingLinks);
+      setTeamMembers(local.teamMembers);
+      setWorkspaceMembers([]);
+      setInviteCodes([]);
+      setActiveStaffCount(0);
+      setAuditLogs([]);
+      setPayments([]);
+      setLoadingData(false);
+      setHydrating(false);
+      return;
+    }
     const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
       setAuthUser(firebaseUser);
       setAuthReady(true);
+      if (!firebaseUser) {
+        clearByokApiKey();
+      }
       if (!isDemoMode && firebaseUser && firebaseUser.emailVerified) {
         setHydrating(true);
         setLoadingData(true);
@@ -2685,9 +2718,18 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
     ]
   );
 
+  const assertFirebaseConfigured = () => {
+    if (!isFirebaseConfigured || !auth) {
+      throw new Error(
+        'Firebase client configuration (VITE_FIREBASE_*) is not set in .env yet. Configure your environment or use Live Demo Mode.'
+      );
+    }
+  };
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
     try {
+      assertFirebaseConfigured();
       await signInWithPopup(auth, googleProvider);
       return true;
     } catch (err) {
@@ -2700,6 +2742,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   const signInWithMicrosoft = useCallback(async () => {
     setAuthError(null);
     try {
+      assertFirebaseConfigured();
       await signInWithPopup(auth, microsoftProvider);
       return true;
     } catch (err) {
@@ -2712,6 +2755,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   const signInWithEmail = useCallback<CrmActions['signInWithEmail']>(async (email, password) => {
     setAuthError(null);
     try {
+      assertFirebaseConfigured();
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       return { needsVerification: !cred.user.emailVerified };
     } catch (err) {
@@ -2724,6 +2768,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   const signUpWithEmail = useCallback<CrmActions['signUpWithEmail']>(
     async (fullName, email, password, inviteCode) => {
       setAuthError(null);
+      assertFirebaseConfigured();
       if (inviteCode && inviteCode.trim()) {
         const normalizedInvite = normalizeInviteCode(inviteCode);
         if (!normalizedInvite) {
@@ -2764,6 +2809,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   const sendPasswordReset = useCallback<CrmActions['sendPasswordReset']>(async (email) => {
     setAuthError(null);
     try {
+      assertFirebaseConfigured();
       await sendPasswordResetEmail(auth, email.trim());
     } catch (err) {
       const msg = formatAuthError(err);
@@ -2773,7 +2819,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   }, []);
 
   const resendVerificationEmail = useCallback<CrmActions['resendVerificationEmail']>(async () => {
-    if (!auth.currentUser) throw new Error('No signed-in account found.');
+    if (!isFirebaseConfigured || !auth?.currentUser) throw new Error('No signed-in account found.');
     try {
       await sendEmailVerification(auth.currentUser);
     } catch (err) {
@@ -2782,7 +2828,7 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
   }, []);
 
   const refreshAuthUser = useCallback<CrmActions['refreshAuthUser']>(async () => {
-    if (!auth.currentUser) return false;
+    if (!isFirebaseConfigured || !auth?.currentUser) return false;
     await auth.currentUser.reload();
     await auth.currentUser.getIdToken(true);
     const refreshed = auth.currentUser;
@@ -2799,8 +2845,9 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
     setPlatformOperatorRole(null);
     autoSyncRef.current?.destroy();
     clearInMemoryGoogleToken();
+    clearByokApiKey();
     await fetch('/api/master/session', { method: 'DELETE' }).catch(() => undefined);
-    const currentUid = auth.currentUser?.uid;
+    const currentUid = isFirebaseConfigured && auth ? auth.currentUser?.uid : undefined;
     if (currentUid) {
       try {
         window.sessionStorage.removeItem(`kestrel_login_logged_${currentUid}`);
@@ -2809,7 +2856,9 @@ export function useCrmData(options?: { isDemoMode?: boolean }) {
         // ignore storage errors
       }
     }
-    await firebaseSignOut(auth);
+    if (isFirebaseConfigured && auth) {
+      await firebaseSignOut(auth);
+    }
   }, []);
 
   const pendingInvitesCount = useMemo(() => {

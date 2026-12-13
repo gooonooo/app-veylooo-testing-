@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { auth } from '../lib/firebase';
+import { auth, isFirebaseConfigured } from '../lib/firebase';
 import { getActiveWorkspaceHeaderId } from '../lib/authHeaders';
 import {
   Campaign,
@@ -177,7 +177,7 @@ function getOrCreateGuestSessionId(inMemoryOnly = false): string {
 }
 
 async function buildJobAuthHeaders(inMemoryOnly = false): Promise<Record<string, string>> {
-  const currentUser = auth.currentUser;
+  const currentUser = isFirebaseConfigured && auth ? auth.currentUser : null;
   if (currentUser && currentUser.emailVerified) {
     try {
       const token = await currentUser.getIdToken();

@@ -14,11 +14,9 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { getApps, getApp, initializeApp, cert, type ServiceAccount } from 'firebase-admin/app';
-import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestore';
-
-const DEFAULT_AI_STUDIO_DB_ID = 'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+import { Timestamp, type Firestore } from 'firebase-admin/firestore';
+import { getFirebaseAdminFirestore } from '../src/lib/firebaseAdmin.ts';
+import { getFirebaseServerConfig } from '../src/lib/firebaseServerConfig.ts';
 
 const SENSITIVE_KEY_PATTERN =
   /^(password|apppassword|smtppassword|imappassword|apikey|geminiapikey|customaiapikey|token|accesstoken|refreshtoken|oauthtoken|idtoken|secret|clientsecret|webhooksecret|privatekey|serviceaccount|authorization|cookie|credential)$/i;
@@ -129,62 +127,15 @@ export function sanitizeBackupValue(value: unknown, keyName?: string): unknown {
   return value;
 }
 
-function loadFirebaseClientConfig(): { projectId: string; firestoreDatabaseId?: string } {
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  if (fs.existsSync(configPath)) {
-    try {
-      const parsed = JSON.parse(readFileSync(configPath, 'utf8')) as {
-        projectId?: string;
-        firestoreDatabaseId?: string;
-      };
-      if (parsed.projectId) {
-        return {
-          projectId: parsed.projectId,
-          firestoreDatabaseId: parsed.firestoreDatabaseId,
-        };
-      }
-    } catch {
-      // Fall back to env vars below
-    }
-  }
-  const projectId =
-    process.env.FIREBASE_PROJECT_ID?.trim() ||
-    process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
-    process.env.GCLOUD_PROJECT?.trim() ||
-    '';
-  if (!projectId) {
-    throw new Error('Missing Firebase projectId. Set FIREBASE_PROJECT_ID or provide firebase-applet-config.json.');
-  }
-  return {
-    projectId,
-    firestoreDatabaseId: process.env.FIRESTORE_DATABASE_ID?.trim(),
-  };
-}
-
 function initAdminFirestore(): { db: Firestore; projectId: string; databaseId: string } {
-  const clientConfig = loadFirebaseClientConfig();
-  const rawServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
-  const projectId = process.env.FIREBASE_PROJECT_ID?.trim() || clientConfig.projectId;
-  const databaseId =
-    process.env.FIRESTORE_DATABASE_ID?.trim() ||
-    clientConfig.firestoreDatabaseId ||
-    DEFAULT_AI_STUDIO_DB_ID;
-
-  const app = getApps().length
-    ? getApp()
-    : rawServiceAccount
-      ? initializeApp({
-          credential: cert(JSON.parse(rawServiceAccount) as ServiceAccount),
-          projectId,
-        })
-      : initializeApp({ projectId });
-
-  const db =
-    !databaseId || databaseId === '(default)'
-      ? getFirestore(app)
-      : getFirestore(app, databaseId);
-
-  return { db, projectId, databaseId };
+  const cfg = getFirebaseServerConfig();
+  if (!cfg.projectId) {
+    throw new Error(
+      'Missing Firebase projectId. Set FIREBASE_PROJECT_ID (and FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY or Cloud ADC).'
+    );
+  }
+  const db = getFirebaseAdminFirestore();
+  return { db, projectId: cfg.projectId, databaseId: cfg.firestoreDatabaseId };
 }
 
 function toRecord(

@@ -1,5 +1,5 @@
-import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, OAuthProvider, getAuth } from 'firebase/auth';
+import { FirebaseApp, initializeApp } from 'firebase/app';
+import { Auth, GoogleAuthProvider, OAuthProvider, getAuth } from 'firebase/auth';
 import {
   Firestore,
   doc,
@@ -7,14 +7,21 @@ import {
   getFirestore,
   initializeFirestore,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
+import {
+  getFirebaseClientConfig,
+  hasRequiredFirebaseClientConfig,
+} from './firebaseClientConfig';
 
-const app = initializeApp(firebaseConfig);
-const FIRESTORE_DATABASE_ID =
-  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-  'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+const firebaseConfig = getFirebaseClientConfig();
+export const isFirebaseConfigured = hasRequiredFirebaseClientConfig(firebaseConfig);
+
+const app: FirebaseApp | null = isFirebaseConfigured ? initializeApp(firebaseConfig) : null;
+const FIRESTORE_DATABASE_ID = firebaseConfig.firestoreDatabaseId;
 
 function createFirestoreInstance(): Firestore {
+  if (!app) {
+    return null as unknown as Firestore;
+  }
   try {
     return initializeFirestore(
       app,
@@ -28,8 +35,8 @@ function createFirestoreInstance(): Firestore {
   }
 }
 
-export const db = createFirestoreInstance();
-export const auth = getAuth(app);
+export const db: Firestore = createFirestoreInstance();
+export const auth: Auth = app ? getAuth(app) : (null as unknown as Auth);
 export const googleProvider = new GoogleAuthProvider();
 export const microsoftProvider = new OAuthProvider('microsoft.com');
 microsoftProvider.setCustomParameters({ prompt: 'select_account' });
@@ -105,6 +112,7 @@ export function handleFirestoreError(
 }
 
 async function testConnection() {
+  if (!isFirebaseConfigured || !db) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
@@ -114,6 +122,6 @@ async function testConnection() {
   }
 }
 
-if (typeof window !== 'undefined' && import.meta.env?.MODE !== 'test') {
+if (typeof window !== 'undefined' && import.meta.env?.MODE !== 'test' && isFirebaseConfigured) {
   void testConnection();
 }

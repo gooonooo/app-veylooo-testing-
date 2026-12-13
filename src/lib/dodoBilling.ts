@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
+import { FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { getFirebaseAdminFirestore } from './firebaseAdmin.ts';
 import {
   BillingTierId,
   coerceDateOrNull,
@@ -358,18 +357,8 @@ export interface BillingPersistenceStore {
   }) => Promise<TransferOwnershipResult>;
 }
 
-const DEFAULT_AI_STUDIO_DB_ID = 'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
-
 export function getAdminFirestore() {
-  const projectId = firebaseConfig.projectId;
-  const app = getApps().length ? getApp() : initializeApp({ projectId });
-  const configuredDbId =
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    DEFAULT_AI_STUDIO_DB_ID;
-  if (!configuredDbId || configuredDbId === '(default)') {
-    return getFirestore(app);
-  }
-  return getFirestore(app, configuredDbId);
+  return getFirebaseAdminFirestore();
 }
 
 export async function getWorkspaceAccessStatus(

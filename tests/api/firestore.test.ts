@@ -1,8 +1,8 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { createApp } from '../../server';
 import { SUPER_ADMIN_EMAIL } from '../../src/lib/adminConfig';
+import { getFirebaseServerConfig } from '../../src/lib/firebaseServerConfig';
 import {
   FirestoreTokenVerifier,
   FirestoreTransport,
@@ -586,11 +586,11 @@ describe('Firestore API Data Integrity & Blueprint Validation (Supertest)', () =
     expect(res.status).toBe(201);
     expect(capturedRequests).toHaveLength(1);
     expect(capturedRequests[0].idToken).toBe('token-user-a');
-    const expectedDatabaseId =
-      (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-      'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+    const firebaseConfig = getFirebaseServerConfig();
+    const expectedProjectId = firebaseConfig.projectId || 'kestrel-unconfigured-project';
+    const expectedDatabaseId = firebaseConfig.firestoreDatabaseId;
     expect(capturedRequests[0].url).toContain(
-      `projects/${firebaseConfig.projectId}/databases/${expectedDatabaseId}/documents/workspaces/user_a_uid/contacts?documentId=cnt_valid`
+      `projects/${expectedProjectId}/databases/${expectedDatabaseId}/documents/workspaces/user_a_uid/contacts?documentId=cnt_valid`
     );
 
     const body = capturedRequests[0].body as { fields: Record<string, unknown> };
@@ -703,12 +703,14 @@ describe('Firestore API Data Integrity & Blueprint Validation (Supertest)', () =
 
 describe('Live Deployed Firestore REST API Security Rules (Supertest)', () => {
   const firestoreOrigin = 'https://firestore.googleapis.com';
-  const liveDatabaseId =
-    (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
-    'ai-studio-77d91966-e609-47d7-b3c0-d7cc09e0e0cc';
+  const firebaseConfig = getFirebaseServerConfig();
+  const liveDatabaseId = firebaseConfig.firestoreDatabaseId;
   const dbPath = `/v1/projects/${firebaseConfig.projectId}/databases/${liveDatabaseId}/documents`;
 
   it('denies unauthenticated GET, POST, PATCH, DELETE, and collectionGroup runQuery with 403', async () => {
+    if (!firebaseConfig.projectId) {
+      return;
+    }
     const [wsGet, contactCreate, dealPatch, quoteDelete, logsQuery] = await Promise.all([
       request(firestoreOrigin).get(`${dbPath}/workspaces/probe_unauth_ws`),
       request(firestoreOrigin)

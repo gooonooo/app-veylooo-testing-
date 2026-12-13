@@ -41,6 +41,7 @@ import {
   validateCustomModelInput,
 } from '../lib/aiModels';
 import { WorkspaceBillingSummary } from '../lib/billingPlans';
+import { ByokSessionKeyPanel } from './ByokSessionKeyPanel';
 import { INDUSTRY_BLUEPRINTS, IndustryBlueprint } from '../lib/blueprints';
 import {
   SMTP_PRESETS,
@@ -2032,6 +2033,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               )}
             </div>
 
+            {!isDemoMode && <ByokSessionKeyPanel providerLabel="Gemini or Custom AI" />}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label
@@ -2167,8 +2170,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-500">
-                  Server keys (<span className="font-mono">GEMINI_API_KEY</span> and{' '}
-                  <span className="font-mono">CUSTOM_AI_API_KEY</span>) stay strictly on the server.
+                  Your BYOK API key lives in browser RAM for this tab session only and is never written to localStorage or Firestore.
                 </span>
                 <button
                   type="submit"
