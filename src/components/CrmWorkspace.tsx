@@ -1111,9 +1111,13 @@ export function CrmWorkspace() {
                         pageLimit={pageLimits.contacts}
                         interfaceMode={interfaceMode}
                         actions={actions}
-                        onEnqueueCsvImport={async (payload, label) => {
-                          await backgroundJobs.enqueueContactsCsvJob(payload, label);
-                        }}
+                        onEnqueueCsvImport={
+                          demoEntryActive
+                            ? undefined
+                            : async (payload, label) => {
+                                await backgroundJobs.enqueueContactsCsvJob(payload, label);
+                              }
+                        }
                         onSelectRecord={setSelectedRecord}
                         onNewContact={() => setActiveModal({ kind: 'contact' })}
                       />
@@ -1130,9 +1134,13 @@ export function CrmWorkspace() {
                         pageLimit={pageLimits.companies}
                         currency={currency}
                         actions={actions}
-                        onEnqueueCsvImport={async (payload, label) => {
-                          await backgroundJobs.enqueueCompaniesCsvJob(payload, label);
-                        }}
+                        onEnqueueCsvImport={
+                          demoEntryActive
+                            ? undefined
+                            : async (payload, label) => {
+                                await backgroundJobs.enqueueCompaniesCsvJob(payload, label);
+                              }
+                        }
                         onSelectRecord={setSelectedRecord}
                         onNewCompany={() => setActiveModal({ kind: 'company' })}
                       />

@@ -394,7 +394,7 @@ export function useBackgroundJobs({
       pollErrorCountRef.current = Math.min(6, pollErrorCountRef.current + 1);
       return 'retry_backoff';
     }
-  }, [commitCompletedJob]);
+  }, [commitCompletedJob, isDemoMode]);
 
   const hasActiveJobs = jobs.some(
     (j) => j.status === 'queued' || j.status === 'processing'
@@ -440,7 +440,7 @@ export function useBackgroundJobs({
         | OutreachBatchJobPayload,
       label?: string
     ): Promise<BackgroundJobRecord> => {
-      const headers = await buildJobAuthHeaders();
+      const headers = await buildJobAuthHeaders(isDemoMode);
       const res = await fetch('/api/jobs/enqueue', {
         method: 'POST',
         headers,
@@ -458,7 +458,7 @@ export function useBackgroundJobs({
       setJobs((prev) => [queuedJob, ...prev.filter((j) => j.id !== queuedJob.id)]);
       return queuedJob;
     },
-    []
+    [isDemoMode]
   );
 
   const enqueueContactsCsvJob = useCallback(
@@ -481,7 +481,7 @@ export function useBackgroundJobs({
 
   const cancelJob = useCallback(async (jobId: string) => {
     try {
-      const headers = await buildJobAuthHeaders();
+      const headers = await buildJobAuthHeaders(isDemoMode);
       const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {
         method: 'POST',
         headers,
@@ -495,7 +495,7 @@ export function useBackgroundJobs({
     } catch {
       // Ignore transient cancel failure
     }
-  }, []);
+  }, [isDemoMode]);
 
   const dismissJob = useCallback((jobId: string) => {
     dismissedIdsRef.current.add(jobId);
