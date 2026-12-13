@@ -1,7 +1,7 @@
 
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "app veylooo testing",
+  "name": "app-veylooo-testing",
   "compatibility_date": "2026-12-12",
   "assets": {
     "directory": "./dist",
